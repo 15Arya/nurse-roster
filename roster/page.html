@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nurse roster planner</title>
+<style>
+:root{--ink:#1d2b33;--dim:#64757e;--line:#d8e0e3;--bg:#f6f8f8;--card:#fff;--go:#0b6e69}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+main{max-width:1200px;margin:auto;padding:24px 16px}h1{font-size:22px;margin:0 0 2px}p{margin:0 0 14px;color:var(--dim)}
+form,.bar{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-bottom:12px}
+label{font-size:13px;color:var(--dim);display:grid;gap:3px}input,select{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:6px;width:90px;background:#fff}
+select{width:auto}button{font:inherit;padding:7px 14px;border:1px solid var(--go);border-radius:6px;background:#fff;color:var(--go);cursor:pointer}
+button.main{background:var(--go);color:#fff}button:disabled{opacity:.45;cursor:default}button:focus-visible,input:focus-visible,td:focus-visible{outline:2px solid #e08a00;outline-offset:1px}
+#msg{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin-bottom:12px;min-height:44px}#msg ul{margin:4px 0;padding-left:20px}
+.wrap{overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:8px}table{border-collapse:collapse;font-size:13px}
+th{font-weight:500;color:var(--dim);padding:4px 6px;white-space:nowrap;text-align:left}thead th{text-align:center}th.we{color:#b04a00}
+td{width:32px;min-width:32px;height:28px;text-align:center;border:1px solid #edf1f2;cursor:pointer;font-weight:600}
+.M{background:#fff0c2}.A{background:#cfe8ff}.E{background:#d9d2f3}.B{background:#f9cfd0}.R{color:#b8c4c9;font-weight:400}
+td.leave{background:repeating-linear-gradient(45deg,#eceff0 0 4px,#fff 4px 8px)}td.pick{box-shadow:inset 0 0 0 2px #c3261f}td.new{box-shadow:inset 0 0 0 2px var(--go)}
+.key span{display:inline-block;padding:1px 8px;border-radius:4px;margin-right:6px;color:var(--ink);font-size:13px}
+</style></head><body><main>
+<h1>Nurse roster planner</h1><p>Build a roster, then click a nurse's shifts to mark them sick and repair it with the fewest changes.</p>
+<form id="f">
+<label>Nurses<input name="nurses" type="number" min="4" max="80" value="15"></label>
+<label>Days<input name="days" type="number" min="3" max="42" value="21"></label>
+<label>Staffing<select name="tightness"><option value="0.7">Relaxed</option><option value="0.9" selected>Busy</option><option value="1.05">Very tight</option><option value="1.35">Overloaded</option></select></label>
+<label>Example no.<input name="seed" type="number" min="0" value="1"></label>
+<button class="main">Build roster</button></form>
+<div class="bar"><button id="fix" disabled>Repair for sick nurse</button><button id="clear" disabled>Clear marks</button></div>
+<div id="msg" role="status">Choose a hospital size and build a roster.</div>
+<div class="wrap"><table id="t"></table></div>
+<p class="key" style="margin-top:12px"><span class="M">M morning</span><span class="A">A afternoon</span><span class="E">E evening</span><span class="B">B surgery</span>&nbsp;* surgical nurse, striped = leave, green box = changed</p>
+</main><script>
+const $=q=>document.querySelector(q);let inst,roster,who=null,days=new Set(),fresh=new Set(),busy=false;
+const api=async(p,o)=>{const r=await fetch('/api/'+p,{method:'POST',body:JSON.stringify(o)});const j=await r.json();if(!r.ok)throw Error(j.error);return j};
+function say(head,list=[],head2,list2=[]){const m=$('#msg');m.replaceChildren(head);for(const[h,l]of[[null,list],[head2,list2]]){if(h)m.append(h);if(l.length){const u=document.createElement('ul');for(const x of l){const i=document.createElement('li');i.textContent=x;u.append(i)}m.append(u)}}}
+function lock(b){busy=b;document.querySelectorAll('button').forEach(x=>x.disabled=b);if(!b){$('#fix').disabled=$('#clear').disabled=!days.size}}
+function draw(){const t=$('#t');t.replaceChildren();if(!roster)return;const leave=new Set(inst.leave.map(String));
+const h=t.createTHead().insertRow();h.append(document.createElement('th'));for(let d=0;d<inst.days;d++){const x=document.createElement('th');x.textContent=d;if((d+inst.first_weekday)%7>4)x.className='we';h.append(x)}
+const b=t.createTBody();roster.forEach((row,n)=>{const r=b.insertRow(),x=document.createElement('th');x.textContent='Nurse '+n+(n<inst.surgical?' *':'');r.append(x);[...row].forEach((s,d)=>{const c=r.insertCell();c.textContent=s=='R'?'·':s;c.className=s;c.tabIndex=0;const k=n+','+d;if(leave.has(k))c.classList.add('leave');if(fresh.has(k))c.classList.add('new');if(who===n&&days.has(d))c.classList.add('pick');c.setAttribute('aria-label',`Nurse ${n} day ${d} ${s}`);
+c.onclick=()=>{if(busy)return;if(who!==n){who=n;days.clear()}days.has(d)?days.delete(d):days.add(d);draw();lock(false)};c.onkeydown=e=>{if(e.key=='Enter'||e.key==' '){e.preventDefault();c.onclick();$('#t').tBodies[0].rows[n].cells[d+1].focus()}}})})}
+async function job(text,fn){lock(true);say(text);try{await fn()}catch(e){say('Something went wrong: '+e.message)}lock(false)}
+$('#f').onsubmit=e=>{e.preventDefault();const o=Object.fromEntries(new FormData(e.target));job('Building…',async()=>{who=null;days.clear();fresh.clear();roster=null;draw();inst=(await api('random',o)).inst;const r=await api('build',{inst});if(r.roster){roster=r.roster;draw();say(`Roster ready. Every rule is satisfied. Unfairness score: ${r.cost} (lower is better).`);return}
+say('No roster found. Checking why…');const x=await api('explain',{inst});if(x.possible===false)say('No roster is possible. These cannot all be true together:',x.reasons,'Any one of these would solve it:',x.fixes);else if(x.possible){roster=x.roster;draw();say('The quick search missed it, but the exact solver found this roster.')}else say('Could not decide in the time limit.')})};
+$('#clear').onclick=()=>{who=null;days.clear();draw();lock(false)};
+$('#fix').onclick=()=>job('Repairing…',async()=>{const n=who,list=[...days].sort((a,b)=>a-b);const r=await api('repair',{inst,roster,nurse:n,days:list});if(!r.roster){say('No repair found. The staffing may be too tight.');return}inst=r.inst;roster=r.roster;fresh=new Set(r.changes.map(c=>c[0]+','+c[1]));who=null;days.clear();draw();const w={M:'morning',A:'afternoon',E:'evening',B:'surgery',R:'rest'};say(`Nurse ${n} is off on day ${list.join(', ')}. ${r.changes.length} other shift${r.changes.length==1?'':'s'} changed${r.smallest?', the smallest number possible':''}:`,r.changes.map(c=>`Nurse ${c[0]}, day ${c[1]}: ${w[c[2]]} → ${w[c[3]]}`))});
+</script></body></html>

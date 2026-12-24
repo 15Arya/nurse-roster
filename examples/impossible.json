@@ -1,0 +1,1 @@
+{"nurses": 6, "days": 7, "surgical": 2, "need": [2, 1, 1], "surgery_days": [2], "max_shifts": 5, "leave": [[0, 2], [1, 2]], "wishes": [], "first_weekday": 0}
